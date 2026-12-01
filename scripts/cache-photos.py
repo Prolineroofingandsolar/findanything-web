@@ -3,6 +3,7 @@ from PIL import Image,ImageOps
 root=os.path.dirname(os.path.dirname(os.path.abspath(__file__)));data=os.path.join(root,'data');out=os.path.join(root,'photos');os.makedirs(out,exist_ok=True)
 indexfile=os.path.join(data,'photo-cache.json')
 index=json.load(open(indexfile)) if os.path.exists(indexfile) else {}
+index={url:path for url,path in index.items() if path.startswith('photos/') and os.path.isfile(os.path.join(root,path))}
 limit=int(os.environ.get('PHOTO_LIMIT','1200'))
 sellers=json.load(open(os.path.join(data,'yupoo-sellers.json')))
 if os.environ.get('SELLER_FILTER'):sellers=[s for s in sellers if s['host']==os.environ['SELLER_FILTER']]
