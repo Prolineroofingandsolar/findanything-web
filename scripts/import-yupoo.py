@@ -25,7 +25,7 @@ stores=json.load(open(os.environ.get('YUPOO_STORES',os.path.join(ROOT,'data','st
 sellers={}
 for s in stores:
  host=urllib.parse.urlsplit(s['url']).hostname
- if host and host.endswith('.yupoo.com'):sellers.setdefault(host,s)
+ if host and host!='x.yupoo.com' and host.endswith('.yupoo.com'):sellers.setdefault(host,s)
 def crawl(pair):
  host,s=pair;key=hashlib.sha256(host.encode()).hexdigest()[:16];file=os.path.join(OUT,'yupoo-'+key+'.json');info=dict(name=s['name'],host=host,key=key,brands=s['brands'],pages=0,totalPages=None,count=0,status='pending')
  if os.path.exists(file):
@@ -44,7 +44,7 @@ def crawl(pair):
   seen={x['url'] for x in items}
   for x in g.items:
    if x['url'] in seen:continue
-   x.update(id=x['url'],source='Yupoo',category='Photo album',origin=s['name'],seller=host,description='Product album from '+s['name']+'.',evidenceUrl=s['url'],tags=s['brands'],price=None)
+   x.update(id=x['url'],source='Yupoo',category='Photo album',origin=s['name'],seller=host,description='Product album from '+s['name']+'.',evidenceUrl=s['url'],tags=[],price=None)
    m=re.search(r'[￥¥]\s*(\d+(?:\.\d+)?)',x['title'])
    if m:x.update(price=float(m[1]),currency='CNY')
    items.append(x);seen.add(x['url'])
