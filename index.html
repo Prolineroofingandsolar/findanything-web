@@ -7,6 +7,8 @@
 .result-photo{width:100%;height:155px;object-fit:contain;background:#f5f4ef;display:block}#discoveryStatus{font-size:14px;color:#66695f;margin:10px 0}#more{margin:20px 0;padding:10px 16px}
 
 .photo-filter{display:flex;align-items:center;gap:8px;margin-top:18px;font-size:14px}.photo-filter input{flex:none;height:auto}#directory{padding:30px 0}#directoryResults{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:15px}.directory-card{border:1px solid var(--line);border-radius:8px;padding:16px;background:white}.directory-card h3{margin:0 0 10px}.directory-card p{font-size:14px;line-height:1.5;color:#62665b}.directory-card a{font-size:14px;color:#a44d26}.directory-tools{display:flex;border:1px solid var(--line);padding:6px 12px;gap:12px;border-radius:7px}.directory-tools select{border:0;background:none}.photo-missing{height:155px;display:grid;place-items:center;font-size:13px;color:#777}.bar nav{gap:2px}@media(max-width:650px){.bar{flex-wrap:wrap;height:auto;padding-top:10px;padding-bottom:10px;gap:8px}.bar nav{width:100%;justify-content:space-between}}
+
+.card-link{display:block;padding:10px 14px;border-top:1px solid var(--line);font-size:14px;color:#99461e;text-decoration:none;background:#f7f5ec}.card-link:hover{text-decoration:underline}
 </style></head><body>
 <header><div class="bar"><a class="brand" href="#" aria-label="FindAnything home"><span class="brand-icon">⌖</span>FindAnything<span class="brand-period">.</span></a><nav><button id="discover" class="nav selected">Discover</button><button id="directoryNav" class="nav">Stores & agents</button><button id="saved" class="nav"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Saved finds <b id="count">0</b></button></nav></div></header>
 <main><section id="directory" hidden><h2>Stores & agents</h2><p>Listed in the r/FashionReps wiki. Entries reflect the wiki at import and may change. Some agent signup links may be unavailable or redirect.</p><div class="directory-tools"><input id="directoryQuery" placeholder="Search store name or brand" aria-label="Search stores and agents"><select id="directoryKind" aria-label="Directory type"><option value="stores">Stores</option><option value="agents">Agents</option></select></div><p id="directoryCount"></p><div id="directoryResults"></div></section><section id="hero"><div class="hero-copy"><span class="eyebrow"><i></i> PRODUCT DISCOVERY</span><h1>Find the<br><em>hard-to-find.</em></h1><p>Search over 10,000 indexed Weidian listings and find marketplace links shared on r/FashionReps.</p></div>
@@ -2176,7 +2178,12 @@ function mark(s){const i=sources.indexOf(s);return make('span',marks[i], 'mark '
 function icon(){return el('saved').querySelector('svg').cloneNode(true)}
 function toast(s){el('toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>el('toast').textContent='',3000)}
 
-function external(title,url,cls){const a=make('a',title,cls);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a}
+function listingUrl(value){
+ const u=new URL(value);
+ if((u.hostname==='yupoo.com'||u.hostname.endsWith('.yupoo.com'))&&/^\/albums\/\d+/.test(u.pathname)&&!u.searchParams.has('uid'))u.searchParams.set('uid','1');
+ return u.href
+}
+function external(title,url,cls){const a=make('a',title,cls);a.href=listingUrl(url);a.rel='noreferrer';return a}
 function sourceLine(x){const s=make('div',null,'source');s.append(mark(x.source),document.createTextNode(x.source));return s}
 function photoNode(x){
  const url=safeImage(x.image);if(!url)return null;
@@ -2198,7 +2205,7 @@ function card(x){
  const root=make('article',null,'card'),button=make('button',null,'card-main'),body=make('div',null,'card-body');
  const photo=photoNode(x);if(photo)button.append(photo);
  body.append(sourceLine(x),make('h3',x.title),make('div',(x.origin||x.category)+(x.price!=null?' · '+x.price+' '+x.currency+' reported':''),'meta'));
- button.append(body);button.onclick=()=>detail(x);const exists=state.saved.some(s=>s.id===x.id),b=make('button',null,'save'+(exists?' on':''));b.append(icon());b.setAttribute('aria-label',(exists?'Unsave ':'Save ')+x.title);b.setAttribute('aria-pressed',exists);b.onclick=()=>save(x);root.append(button,b);return root
+ button.append(body);button.onclick=()=>detail(x);const exists=state.saved.some(s=>s.id===x.id),b=make('button',null,'save'+(exists?' on':''));b.append(icon());b.setAttribute('aria-label',(exists?'Unsave ':'Save ')+x.title);b.setAttribute('aria-pressed',exists);b.onclick=()=>save(x);root.append(button,b,external('Open listing',x.url,'card-link'));return root
 }
 function filters(){el('filters').replaceChildren(...['',...sources].map(s=>{const b=make('button',null,s===state.source?'active':'');if(s)b.append(mark(s));b.append(document.createTextNode(s||'All sources'));b.setAttribute('aria-pressed',s===state.source);b.onclick=()=>{state.source=s;load()};return b}))}
 function render(){

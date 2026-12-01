@@ -10,7 +10,7 @@ class Gallery(HTMLParser):
  def handle_starttag(self,tag,attrs):
   a=dict(attrs)
   if tag=='a' and 'album__main' in a.get('class','') and re.match(r'/albums/\d+',a.get('href','')):
-   self.item={'url':urllib.parse.urljoin(self.base,a['href']).split('?')[0],'title':a.get('title','')}
+   self.item={'url':urllib.parse.urljoin(self.base,a['href']).split('?')[0]+'?uid=1','title':a.get('title','')}
   if tag=='img' and self.item and a.get('src','').startswith('https://photo.yupoo.com/'):
    self.item['image']=a['src']
   if tag=='input' and a.get('name')=='page':self.pages=max(self.pages,int(a.get('max','1')))
@@ -32,6 +32,9 @@ def crawl(pair):
   old=json.load(open(file));info.update(old['seller']);items=old['items']
  else:items=[]
  if info['status'] in ['complete','unavailable','paused']:return info
+ for item in items:
+  parsed=urllib.parse.urlsplit(item['url'])
+  item['url']=urllib.parse.urlunsplit((parsed.scheme,parsed.netloc,parsed.path,'uid=1',''))
  page=info['pages']+1
  try:
   seed=os.path.join(CACHE,host+'-'+str(page)+'.html')
