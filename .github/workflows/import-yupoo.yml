@@ -1,0 +1,45 @@
+name: Import seller product albums
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  actions: write
+concurrency:
+  group: yupoo-import
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import public catalogue pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          YUPOO_OUTPUT: ${{ github.workspace }}/data
+          YUPOO_STORES: ${{ github.workspace }}/data/stores.json
+        run: |
+          git config user.name "FindAnything importer"
+          git config user.email "findanything@users.noreply.github.com"
+          deadline=$((SECONDS + 18000))
+          pass=0
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            python3 scripts/import-yupoo.py
+            pass=$((pass + 1))
+            remaining=$(python3 -c 'import json; print(sum(s["status"]=="importing" for s in json.load(open("data/yupoo-sellers.json"))))')
+            if [ $((pass % 5)) -eq 0 ] || [ "$remaining" -eq 0 ]; then
+              python3 scripts/build-album-index.py
+          git add data
+              git diff --cached --quiet || { git commit -m "Import product albums, pass $pass"; git push; gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"; }
+            fi
+            [ "$remaining" -eq 0 ] && break
+            sleep 2
+          done
+          python3 scripts/build-album-index.py
+          git add data
+          git diff --cached --quiet || { git commit -m "Save catalogue import progress"; git push; gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"; }
+          remaining=$(python3 -c 'import json; print(sum(s["status"]=="importing" for s in json.load(open("data/yupoo-sellers.json"))))')
+          if [ "$remaining" -gt 0 ]; then
+            gh workflow run import-yupoo.yml --ref main
+          fi
