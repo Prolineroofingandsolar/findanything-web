@@ -2,6 +2,7 @@ import concurrent.futures,html,json,os,re,time,urllib.parse,urllib.request
 root=os.path.dirname(os.path.dirname(os.path.abspath(__file__)));data=os.path.join(root,'data')
 file=os.path.join(data,'album-details.json');details=json.load(open(file)) if os.path.exists(file) else {}
 sellers=json.load(open(os.path.join(data,'yupoo-sellers.json')))
+if os.environ.get('SELLER_FILTER'):sellers=[s for s in sellers if s['host']==os.environ['SELLER_FILTER']]
 groups=[json.load(open(os.path.join(data,'yupoo-'+s['key']+'.json')))['items'] for s in sellers]
 todo=[]
 for i in range(20):

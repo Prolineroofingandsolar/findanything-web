@@ -5,6 +5,7 @@ indexfile=os.path.join(data,'photo-cache.json')
 index=json.load(open(indexfile)) if os.path.exists(indexfile) else {}
 limit=int(os.environ.get('PHOTO_LIMIT','1200'))
 sellers=json.load(open(os.path.join(data,'yupoo-sellers.json')))
+if os.environ.get('SELLER_FILTER'):sellers=[s for s in sellers if s['host']==os.environ['SELLER_FILTER']]
 groups=[json.load(open(os.path.join(data,'yupoo-'+s['key']+'.json')))['items'] for s in sellers]
 candidates=[]
 for offset in range(120):
