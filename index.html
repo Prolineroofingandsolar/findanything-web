@@ -156,8 +156,8 @@ function postPhotos(post){
 
 function threadRows(post,query,source,comment){
  const id=comment?String(post.link_id||'').replace(/^t3_/,''):post.id;
- if(!/^[a-z0-9]+$/i.test(id)||post.subreddit?.toLowerCase()!=='fashionreps')return [];
- const root='https://www.reddit.com/r/FashionReps/comments/'+id+'/';
+ if(!/^[a-z0-9]+$/i.test(id)||!['fashionreps','fashionreps2','weidianwarriors','1688reps'].includes(post.subreddit?.toLowerCase()))return [];
+ const root='https://www.reddit.com/r/'+post.subreddit+'/comments/'+id+'/';
  const evidence=comment&&/^[a-z0-9]+$/i.test(post.id)?root+'_/'+post.id+'/':root;
  const title=String(post.title||''),body=String(post.selftext||post.body||'').slice(0,24000);
  const lines=body.split(/\n+/).filter(l=>l.trim()),words=indexWords(query);
@@ -169,7 +169,7 @@ function threadRows(post,query,source,comment){
  const platform=['Weidian','Taobao','1688','Yupoo'].find(s=>validUrl(url,s));
  if(!platform||(source&&platform!==source))return;
  if(!relevant(label))return;
- records.push({...metrics,id:url,url,title:label.trim().slice(0,150),source:platform,category:'Community find',price:null,tags:[],description:'Linked in an archived r/FashionReps '+(comment?'comment.':'post.'),evidenceUrl:evidence,origin:'r/FashionReps archive',image:photos[0]||null,images:photos})
+ records.push({...metrics,id:url,url,title:label.trim().slice(0,150),source:platform,category:'Community find',price:null,tags:[],description:'Linked in an archived r/'+post.subreddit+' '+(comment?'comment.':'post.'),evidenceUrl:evidence,origin:'r/'+post.subreddit+' archive',image:photos[0]||null,images:photos})
  }
  for(const [i,line] of lines.entries()){
  const links=line.match(/https?:\/\/[^\s<>\])]+/g)||[];
@@ -180,22 +180,23 @@ function threadRows(post,query,source,comment){
  if(post.url)add(post.url,title);
  if((!source||source==='Reddit')&&(relevant(title)||relevant(body))&&(query||photos.length)){
  const snippet=lines.find(relevant)||title;
- records.push({...metrics,id:evidence,url:evidence,title:title||snippet.replace(/https?:\/\/\S+/g,'').slice(0,130)||'FashionReps comment',source:'Reddit',category:comment?'Comment':'Discussion',origin:'r/FashionReps archive',tags:[],price:null,description:snippet.replace(/https?:\/\/\S+/g,'').slice(0,320)})
+ records.push({...metrics,id:evidence,url:evidence,title:title||snippet.replace(/https?:\/\/\S+/g,'').slice(0,130)||'FashionReps comment',source:'Reddit',category:comment?'Comment':'Discussion',origin:'r/'+post.subreddit+' archive',tags:[],price:null,description:snippet.replace(/https?:\/\/\S+/g,'').slice(0,320)})
  }
  return records
 }
 async function searchCommunity(query,source,send=fetch){
  const q=query.replace(/(?:^|\s)(?:r\/)?fashionreps\b/i,' ').trim();
  if(parseSearch(q).max!==Infinity)return {items:[],issues:[]};
- const requests=(q?['posts','comments']:['posts']).map(async kind=>{
+ const tasks=(q?['FashionReps','FashionReps2','weidianwarriors','1688Reps']:['FashionReps']).flatMap(subreddit=>(q?['posts','comments']:['posts']).map(kind=>({subreddit,kind})));
+ const requests=tasks.map(async ({subreddit,kind})=>{
  const comment=kind==='comments',u=new URL('https://arctic-shift.photon-reddit.com/api/'+kind+'/search');
- u.searchParams.set('subreddit','FashionReps');if(q)u.searchParams.set(comment?'body':'title',q);u.searchParams.set('limit','12');
+ u.searchParams.set('subreddit',subreddit);if(q)u.searchParams.set(comment?'body':'title',q);u.searchParams.set('limit','12');
  const resp=await send(u,{signal:AbortSignal.timeout(12000),headers:{Accept:'application/json'},cf:{cacheEverything:true,cacheTtl:300}});
  if(!resp.ok)throw Error(String(resp.status));const data=await resp.json();if(!Array.isArray(data.data))throw Error('Invalid archive response');
  return data.data.flatMap(post=>threadRows(post,q,source,comment))
  });
  const responses=await Promise.allSettled(requests),seen=new Set(),items=[],issues=[];
- responses.forEach((r,i)=>{if(r.status==='rejected'){issues.push('Reddit '+(i?'comments':'posts'));return}for(const item of r.value){if(!seen.has(item.url)){items.push(item);seen.add(item.url)}}});
+ responses.forEach((r,i)=>{if(r.status==='rejected'){issues.push('r/'+tasks[i].subreddit+' '+tasks[i].kind);return}for(const item of r.value){if(!seen.has(item.url)){items.push(item);seen.add(item.url)}}});
  return {items,issues}
 }
 
@@ -2262,7 +2263,15 @@ function card(x){
  if(typeof x.redditScore==='number')body.append(make('div','Reddit score '+x.redditScore+(typeof x.redditComments==='number'?' · '+x.redditComments+' comments':''),'meta'));
  button.append(body);button.onclick=()=>detail(x);const exists=state.saved.some(s=>s.id===x.id),b=make('button',null,'save'+(exists?' on':''));b.append(icon());b.setAttribute('aria-label',(exists?'Unsave ':'Save ')+x.title);b.setAttribute('aria-pressed',exists);b.onclick=()=>save(x);root.append(button,b,external('Open listing',x.url,'card-link'));return root
 }
-function filters(){el('filters').replaceChildren(...['',...sources].map(s=>{const b=make('button',null,s===state.source?'active':'');if(s)b.append(mark(s));b.append(document.createTextNode(s||'All sources'));b.setAttribute('aria-pressed',s===state.source);b.onclick=()=>{state.source=s;load()};return b}))}
+function filters(){
+ const items=state.view==='saved'?state.saved:state.items;
+ el('filters').replaceChildren(...['',...sources].map(s=>{
+ const count=items.filter(x=>!s||x.source===s).length;
+ const b=make('button',null,s===state.source?'active':'');if(s)b.append(mark(s));
+ b.append(document.createTextNode((s||'All sources')+' ('+count+')'));b.setAttribute('aria-pressed',s===state.source);
+ b.onclick=()=>{state.source=s;visible=24;render()};return b
+ }))
+}
 function render(){
  const saved=state.view==='saved',enriched=(saved?state.saved:state.items).map(x=>({...x,cachedImage:!!photoCache[x.image],wikiListed:x.source==='Yupoo'&&wikiHosts.has(x.seller||new URL(x.url).hostname)})),items=rankResults(enriched,state.q,el('sortOrder').value).filter(x=>(!el('photosOnly').checked||safeImage(x.image))&&(!state.category||x.category===state.category)&&(!state.source||x.source===state.source));
  el('directory').hidden=state.view!=='directory';if(state.view==='directory'){el('content').hidden=true;el('hero').hidden=true;el('collections').hidden=true;el('searchArea').hidden=true;return}el('content').hidden=false;el('hero').hidden=saved||!!state.q;el('searchArea').hidden=saved;el('collections').hidden=saved||!!state.q||!!state.category;
@@ -2272,8 +2281,8 @@ function render(){
  el('total').textContent=state.busy?'Searching…':items.length+' '+(items.length===1?'find':'finds');
  el('cards').setAttribute('aria-busy',state.busy);el('cards').replaceChildren(...items.slice(0,visible).map(card));filters();
  el('more').hidden=items.length<=visible;el('more').onclick=()=>{visible+=24;render()};
- el('discoveryStatus').textContent=state.discovering?'Checking r/FashionReps for more matches…':state.issues.length?'Search unavailable for '+state.issues.join(', ')+'. Indexed matches are shown.':'';
- el('notice').textContent=state.error|| (state.busy?'Searching the index…':!items.length?(saved?'Your saved finds will appear here. Use the bookmark on a find to keep it.':'No matching finds in this selection.'):'');
+ el('discoveryStatus').textContent=state.discovering?'Checking community posts for marketplace links…':state.issues.length?'Search unavailable for '+state.issues.join(', ')+'. Indexed matches are shown.':'';
+ el('notice').textContent=state.error|| (state.busy?'Searching the index…':!items.length?(saved?'Your saved finds will appear here. Use the bookmark on a find to keep it.':state.source?'No '+state.source+' matches found for this search.':'No matching finds found for this search.'):'');
  if(state.category||state.q){const b=make('button','Clear search','reset');b.onclick=()=>navigate('discover');el('filters').append(b)}
  const box=el('links');box.replaceChildren();if(!saved&&state.q&&!state.busy&&state.handoffs.length){
  box.append(make('strong','Search beyond the index'),make('div',state.issues.length?'Live search unavailable for '+state.issues.join(', ')+'. Open a source search below.':state.live?'Explore more results on the source sites.':'These links open a fresh search on the marketplace or its web index.'));
@@ -2283,10 +2292,10 @@ function render(){
 async function load(){
  const id=++serial;visible=24;state.discovering=false;state.issues=[];state.error='';state.busy=true;state.items=[];state.handoffs=[];render();
  try{if(state.view==='saved'){const r=await api('/api/saved');if(id!==serial)return;state.saved=r.items}
- else{const r=await api('/api/search?'+new URLSearchParams({q:state.q,source:state.source,seller:state.seller||''}));if(id!==serial)return;Object.assign(state,r);state.busy=false;render();
+ else{const r=await api('/api/search?'+new URLSearchParams({q:state.q,source:'',seller:state.seller||''}));if(id!==serial)return;Object.assign(state,r);state.busy=false;render();
  if(state.q&&r.canDiscover){
  state.discovering=true;render();
- try{const fresh=await api('/api/discover?'+new URLSearchParams({q:state.q,source:state.source,seller:state.seller||''}));if(id!==serial)return;
+ try{const fresh=await api('/api/discover?'+new URLSearchParams({q:state.q,source:'',seller:state.seller||''}));if(id!==serial)return;
  const known=new Set(state.items.map(x=>x.url));const additions=fresh.items.filter(x=>!known.has(x.url)&&known.add(x.url));
  state.items=[...state.items.slice(0,4),...additions,...state.items.slice(4)];state.issues=fresh.issues;state.live=true}
  catch{if(id===serial)state.issues=['community search']}
