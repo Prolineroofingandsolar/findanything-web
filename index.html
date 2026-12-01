@@ -86,7 +86,15 @@ async function liveSearch(q,source,env,send=fetch){
 
 const aliases={trainers:'shoe',trainer:'shoe',sneakers:'shoe',sneaker:'shoe',shoes:'shoe',grey:'gray',hoody:'hoodie',trousers:'pants'};
 const normalizeWord=w=>aliases[w]||w.replace(/s$/,'');
+function productQuery(text){
+ return text.replace(/\b(?:weidian|wedian|weidan|taobao|1688|1888|yupoo|reddit)\b/gi,' ')
+ .replace(/\b(?:nb|new\s*balance)\b/gi,'new balance')
+ .replace(/\bnb(?=\d)/gi,'new balance ')
+ .replace(/\b(?:lp|loro\s*piana)\b/gi,'loro piana')
+ .replace(/\bx\b/gi,' ').replace(/\s+/g,' ').trim();
+}
 function indexWords(text){
+ text=productQuery(text);
  return [...new Set((text.toLowerCase().normalize('NFKD').replace(/\p{M}/gu,'').match(/[a-z]+|\d+|[\p{Script=Han}]/gu)||[]).filter(w=>!stop.has(w)).map(normalizeWord))];
 }
 function parseSearch(q){
@@ -163,12 +171,17 @@ function threadRows(post,query,source,comment){
  const lines=body.split(/\n+/).filter(l=>l.trim()),words=indexWords(query);
  const relevant=s=>{const seen=new Set(indexWords(s));return !words.length||words.every(w=>seen.has(w))};
  const metrics={...(typeof post.score==='number'?{redditScore:post.score}:{}),...(typeof post.num_comments==='number'?{redditComments:post.num_comments}:{}),...(typeof post.created_utc==='number'?{publishedAt:post.created_utc}:{}),engagementCheckedAt:Date.now()};
+ const linkedProducts=new Set((body.match(/https?:\/\/[^\s<>\])]+/g)||[]).filter(url=>['Weidian','Taobao','1688','Yupoo'].some(s=>validUrl(url,s))));
+ if(['Weidian','Taobao','1688','Yupoo'].some(s=>validUrl(post.url,s)))linkedProducts.add(post.url);
  const records=[];const photos=comment?[]:postPhotos(post);
  function add(url,label){
  url=url.replace(/&amp;/g,'&').replace(/[),.;\]]+$/,'');
  const platform=['Weidian','Taobao','1688','Yupoo'].find(s=>validUrl(url,s));
  if(!platform||(source&&platform!==source))return;
- if(!relevant(label))return;
+ const parsed=new URL(url),parameters=[...parsed.searchParams];
+ const id=parameters.find(([key])=>platform==='Weidian'?key.toLowerCase()==='itemid':platform==='Taobao'?key==='id':false)?.[1];
+ if(id&&/^\d+$/.test(id))url=parsed.origin+(platform==='Weidian'?'/item.html?itemID=':'/item.htm?id=')+id;
+ if(!relevant(label)){if(linkedProducts.size===1&&relevant(title))label=title;else return;}
  records.push({...metrics,id:url,url,title:label.trim().slice(0,150),source:platform,category:'Community find',price:null,tags:[],description:'Linked in an archived r/'+post.subreddit+' '+(comment?'comment.':'post.'),evidenceUrl:evidence,origin:'r/'+post.subreddit+' archive',image:photos[0]||null,images:photos})
  }
  for(const [i,line] of lines.entries()){
@@ -185,12 +198,13 @@ function threadRows(post,query,source,comment){
  return records
 }
 async function searchCommunity(query,source,send=fetch){
- const q=query.replace(/(?:^|\s)(?:r\/)?fashionreps\b/i,' ').trim();
+ const q=productQuery(query.replace(/(?:^|\s)(?:r\/)?fashionreps\b/i,' '));
+ const anchor=q.split(/\s+/).filter(Boolean).slice(0,2).join(' ');
  if(parseSearch(q).max!==Infinity)return {items:[],issues:[]};
  const tasks=(q?['FashionReps','FashionReps2','weidianwarriors','1688Reps']:['FashionReps']).flatMap(subreddit=>(q?['posts','comments']:['posts']).map(kind=>({subreddit,kind})));
  const requests=tasks.map(async ({subreddit,kind})=>{
  const comment=kind==='comments',u=new URL('https://arctic-shift.photon-reddit.com/api/'+kind+'/search');
- u.searchParams.set('subreddit',subreddit);if(q)u.searchParams.set(comment?'body':'title',q);u.searchParams.set('limit','12');
+ u.searchParams.set('subreddit',subreddit);if(q)u.searchParams.set(comment?'body':'title',anchor);u.searchParams.set('limit','12');
  const resp=await send(u,{signal:AbortSignal.timeout(12000),headers:{Accept:'application/json'},cf:{cacheEverything:true,cacheTtl:300}});
  if(!resp.ok)throw Error(String(resp.status));const data=await resp.json();if(!Array.isArray(data.data))throw Error('Invalid archive response');
  return data.data.flatMap(post=>threadRows(post,q,source,comment))
@@ -2207,7 +2221,7 @@ async function api(endpoint,opt={}){
  const u=new URL(endpoint,'https://offline.local');
  if(u.pathname==='/api/directory'){let sellers=[];if(true){try{const r=await fetch(new URL('data/yupoo-sellers.json',location.href));if(r.ok)sellers=await r.json()}catch{}}return {...directory,sellers}}
  if(u.pathname==='/api/discover')return searchCommunity(u.searchParams.get('q')||'',u.searchParams.get('source')||'');
- if(u.pathname==='/api/search'){const q=u.searchParams.get('q')||'',s=u.searchParams.get('source')||'';
+ if(u.pathname==='/api/search'){const q=productQuery(u.searchParams.get('q')||''),s=u.searchParams.get('source')||'';
  let direct=[];if(true)try{const all=await albumFile('marketplace-finds.json');if(Array.isArray(all))direct=all.filter(x=>(!s||x.source===s)&&(!q||indexWords(q).every(w=>indexWords(x.title).includes(w))))}catch{}
  const picks=products.filter(row=>row[4]).slice(0,24).map(row=>({id:'https://weidian.com/item.html?itemID='+row[0],url:'https://weidian.com/item.html?itemID='+row[0],title:row[1],category:row[2],price:row[3],currency:'CNY',image:row[4],source:'Weidian',origin:'FindHaul index',tags:[]}));
  const seller=u.searchParams.get('seller');let albums=[];if(!s||s==='Yupoo'){try{albums=await yupooAlbums(q,seller)}catch{}}

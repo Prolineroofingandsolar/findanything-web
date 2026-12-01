@@ -8,6 +8,9 @@ for seller in sellers:
  sample.extend(items[:2])
  for i,item in enumerate(items):
   text=unicodedata.normalize('NFKD',' '.join([item['title'],item['origin']]).lower())
+  text=re.sub(r'\b(nb|new\s*balance)\b','new balance',text)
+  text=re.sub(r'\bnb(?=\d)','new balance ',text)
+  text=re.sub(r'\b(lp|loro\s*piana)\b','loro piana',text)
   words=set(re.findall(r'[a-z]+|\d+|[\u4e00-\u9fff]',text))
   for word in words:
    word=aliases.get(word,word[:-1] if word.endswith('s') else word)
