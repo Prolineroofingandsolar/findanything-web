@@ -4345,7 +4345,7 @@ el('close').onclick=()=>el('detail').close();el('detail').onclick=e=>{if(e.targe
 async function init(){
  if(location.protocol!=='file:')try{const r=await fetch(new URL('data/photo-cache.json',location.href));if(r.ok)photoCache=await r.json()}catch{}
  if(location.protocol!=='file:')try{const r=await fetch(new URL('data/album-details.json',location.href));if(r.ok)albumDetails=await r.json()}catch{}
- try{const directory=await api('/api/directory');wikiHosts=new Set(directory.stores.filter(s=>s.listedInWiki!==false).map(s=>new URL(s.url).hostname));for(const seller of directory.stores.filter(s=>s.listedInWiki!==false)){wikiByHost.set(new URL(seller.url).hostname,seller.wikiSources||[{name:'FashionReps',url:'https://www.reddit.com/r/FashionReps/wiki/trusted/'}])}}catch{}
+ try{const directory=await api('/api/directory');wikiHosts=new Set(directory.stores.filter(s=>s.listedInWiki!==false).map(s=>new URL(s.url).hostname));for(const seller of directory.stores.filter(s=>s.listedInWiki!==false)){const host=new URL(seller.url).hostname,previous=wikiByHost.get(host)||[],sources=seller.wikiSources||[{name:'FashionReps',url:'https://www.reddit.com/r/FashionReps/wiki/trusted/'}];wikiByHost.set(host,[...previous,...sources.filter(source=>!previous.some(p=>p.name===source.name))])}}catch{}
  void refreshPriceRate().then(updated=>{if(updated){render()}});try{state.saved=(await api('/api/saved')).items}catch(e){toast(e.message)}state.q=(new URLSearchParams(location.search).get('q')||'').slice(0,200);el('query').value=state.q;await load()}init();
 
 async function loadDirectory(){
