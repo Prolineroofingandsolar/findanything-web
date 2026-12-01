@@ -2,10 +2,9 @@ import concurrent.futures,html,json,os,re,time,urllib.parse,urllib.request
 root=os.path.dirname(os.path.dirname(os.path.abspath(__file__)));data=os.path.join(root,'data')
 file=os.path.join(data,'album-details.json');details=json.load(open(file)) if os.path.exists(file) else {}
 sellers=json.load(open(os.path.join(data,'yupoo-sellers.json')))
-if os.environ.get('SELLER_FILTER'):sellers=[s for s in sellers if s['host']==os.environ['SELLER_FILTER']]
 groups=[json.load(open(os.path.join(data,'yupoo-'+s['key']+'.json')))['items'] for s in sellers]
 todo=[]
-for i in range(20):
+for i in range(max((len(g) for g in groups),default=0)):
  for g in groups:
   if len(g)>i and g[i]['url'].split('?')[0] not in details:todo.append(g[i])
 def fetch(item):
@@ -27,6 +26,6 @@ tmp=file+'.tmp';json.dump(details,open(tmp,'w'),ensure_ascii=False);os.replace(t
 items={}
 for album,info in details.items():
  for link in info['links']:
-  items.setdefault(link['url'],dict(id=link['url'],url=link['url'],source=link['source'],title=info['title'],image=info['image'],origin=info['origin'],seller=info['seller'],category='Product listing',price=None,tags=[],description='Buying link found on the seller album.',evidenceUrl=album+'?uid=1',checkedAt=info['checkedAt']))
+  items.setdefault(link['url'],dict(id=link['url'],url=link['url'],source=link['source'],title=info['title'],image=info['image'],origin=info['origin'],seller=info['seller'],category='Product listing',price=info.get('price'),currency=info.get('currency'),tags=[],description='Buying link found on the seller album.',evidenceUrl=album+'?uid=1',checkedAt=info['checkedAt']))
 json.dump(list(items.values()),open(os.path.join(data,'marketplace-finds.json'),'w'),ensure_ascii=False)
 print('Checked albums',len(details),'Direct marketplace listings',len(items),flush=True)
