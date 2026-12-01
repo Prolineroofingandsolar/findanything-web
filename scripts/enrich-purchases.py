@@ -1,5 +1,5 @@
 """Resolve supported product URLs and cache public prices without guessing."""
-import concurrent.futures,html,json,os,re,time,urllib.parse,urllib.request
+import concurrent.futures,html,json,os,re,time,urllib.error,urllib.parse,urllib.request
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA=os.environ.get('PURCHASE_DATA',os.path.join(ROOT,'data'))
 def target(raw):
@@ -26,6 +26,11 @@ def parse_price(text,source):
 def load(name,default):
  p=os.path.join(DATA,name);return json.load(open(p)) if os.path.exists(p) else default
 
+def save(name,value):
+ path=os.path.join(DATA,name)
+ with open(path+'.tmp','w') as f:json.dump(value,f,ensure_ascii=False)
+ os.replace(path+'.tmp',path)
+
 def run():
  details=load('album-details.json',{});finds=load('marketplace-finds.json',[]);catalog=load('community-catalog.json',[]);cache=load('purchase-prices.json',{})
  # Group direct product records by their exact source post, avoiding unrelated thread comments.
@@ -44,29 +49,31 @@ def run():
   for link in [row]+row.get('buyLinks',[]):
    if t:=target(link.get('url','')):urls[t['url']]=t
  priority={t['url'] for row in catalog for link in [row]+row.get('buyLinks',[]) if (t:=target(link.get('url','')))}
- now=time.time();todo=[t for u,t in urls.items() if now-cache.get(u,{}).get('attemptedAt',0)>86400]
+ now=time.time();todo=[t for u,t in urls.items() if 'availability' not in cache.get(u,{}) or now-cache.get(u,{}).get('attemptedAt',0)>86400]
  todo.sort(key=lambda t:t['url'] not in priority)
  def fetch_price(t):
-  result={'attemptedAt':now};u=t['url']
+  result={'attemptedAt':now,'availability':'unknown'};u=t['url']
   try:
    request=urllib.request.Request(u,headers={'User-Agent':'Mozilla/5.0'})
    with urllib.request.urlopen(request,timeout=15) as r:
-    if not target(r.url):return u,result
+    if (target(r.url) or {}).get('url')!=u:return u,{**cache.get(u,{}),**result}
     text=r.read(4*1024*1024).decode('utf-8','replace')
    price=parse_price(text,t['source'])
-   if price and 0<price<1000000:result.update(price=price,currency='CNY',priceCheckedAt=now*1000,priceSource=u)
-  except Exception:pass
+   if price and 0<price<1000000:result.update(price=price,currency='CNY',priceCheckedAt=now*1000,priceSource=u,availability='reachable')
+  except urllib.error.HTTPError as error:
+   if error.code in (404,410):result['availability']='unavailable'
+  except (OSError, ValueError):pass
   # Retain the previous known price, with its original checked date, on failure.
   return u,{**cache.get(u,{}),**result}
  with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
   for future in concurrent.futures.as_completed([pool.submit(fetch_price,t) for t in todo[:int(os.environ.get('PRICE_LIMIT','100'))]]):
    u,info=future.result();cache[u]=info
-   with open(os.path.join(DATA,'purchase-prices.json'),'w') as f:json.dump(cache,f,ensure_ascii=False)
+
  def enrich(row):
   t=target(row.get('url',''));known=cache.get(t['url'],{}) if t else {}
   if known.get('price'):row.update({k:v for k,v in known.items() if k!='attemptedAt'})
  for row in finds+catalog:enrich(row)
  for name,obj in [('album-details.json',details),('marketplace-finds.json',finds),('community-catalog.json',catalog),('purchase-prices.json',cache)]:
-  with open(os.path.join(DATA,name),'w') as f:json.dump(obj,f,ensure_ascii=False)
+  save(name,obj)
  print('Purchase URLs',len(urls),'prices available',sum(bool(v.get('price')) for v in cache.values()),'checked this pass',min(len(todo),int(os.environ.get('PRICE_LIMIT','100'))),flush=True)
 if __name__=='__main__':run()

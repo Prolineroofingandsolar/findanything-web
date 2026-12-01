@@ -36,14 +36,14 @@ jobs:
               PHOTO_LIMIT=300 python3 scripts/cache-photos.py
               python3 scripts/build-album-index.py
               git add data photos
-              git diff --cached --quiet || { git commit -m "Import product albums, pass $pass"; git pull --rebase; git push; gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"; }
+              git diff --cached --quiet || { git commit -m "Import product albums, pass $pass"; git pull --rebase; git push; gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" >/dev/null || echo "Pages build request could not be confirmed"; }
             fi
             [ "$remaining" -eq 0 ] && break
             sleep 2
           done
           python3 scripts/build-album-index.py
           git add data photos
-          git diff --cached --quiet || { git commit -m "Save catalogue import progress"; git pull --rebase; git push; gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"; }
+          git diff --cached --quiet || { git commit -m "Save catalogue import progress"; git pull --rebase; git push; gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" >/dev/null || echo "Pages build request could not be confirmed"; }
           remaining=$(python3 -c 'import json; print(sum(s["status"]=="importing" for s in json.load(open("data/yupoo-sellers.json"))))')
           if [ "$remaining" -gt 0 ]; then
             gh workflow run import-yupoo.yml --ref main
