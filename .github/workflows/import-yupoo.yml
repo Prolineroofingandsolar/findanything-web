@@ -14,6 +14,8 @@ jobs:
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
+      - name: Install photo processing
+        run: python3 -m pip install Pillow
       - name: Import public catalogue pages
         env:
           GH_TOKEN: ${{ github.token }}
@@ -29,16 +31,18 @@ jobs:
             pass=$((pass + 1))
             remaining=$(python3 -c 'import json; print(sum(s["status"]=="importing" for s in json.load(open("data/yupoo-sellers.json"))))')
             if [ $((pass % 5)) -eq 0 ] || [ "$remaining" -eq 0 ]; then
+              DETAIL_LIMIT=80 python3 scripts/enrich-albums.py
+              PHOTO_LIMIT=300 python3 scripts/cache-photos.py
               python3 scripts/build-album-index.py
           git add data
-              git diff --cached --quiet || { git commit -m "Import product albums, pass $pass"; git push; gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"; }
+              git diff --cached --quiet || { git commit -m "Import product albums, pass $pass"; git pull --rebase; git push; gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"; }
             fi
             [ "$remaining" -eq 0 ] && break
             sleep 2
           done
           python3 scripts/build-album-index.py
           git add data
-          git diff --cached --quiet || { git commit -m "Save catalogue import progress"; git push; gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"; }
+          git diff --cached --quiet || { git commit -m "Save catalogue import progress"; git pull --rebase; git push; gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"; }
           remaining=$(python3 -c 'import json; print(sum(s["status"]=="importing" for s in json.load(open("data/yupoo-sellers.json"))))')
           if [ "$remaining" -gt 0 ]; then
             gh workflow run import-yupoo.yml --ref main
